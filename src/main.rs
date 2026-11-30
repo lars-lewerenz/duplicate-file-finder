@@ -13,6 +13,8 @@ use walkdir::WalkDir;
 
 const READ_BUFFER_BYTES: usize = 1024 * 64;
 
+type Sha256Digest = [u8; 32];
+
 #[derive(Parser)]
 #[command(
     name = "duplicate-file-finder",
@@ -83,8 +85,8 @@ fn collect_by_size(target: &Path, progress: &ProgressBar) -> (HashMap<u64, Vec<P
 fn hash_candidates(
     by_size: &HashMap<u64, Vec<PathBuf>>,
     progress: &ProgressBar,
-) -> (HashMap<String, Vec<PathBuf>>, u64) {
-    let mut by_hash: HashMap<String, Vec<PathBuf>> = HashMap::new();
+) -> (HashMap<Sha256Digest, Vec<PathBuf>>, u64) {
+    let mut by_hash: HashMap<Sha256Digest, Vec<PathBuf>> = HashMap::new();
     let mut processed: u64 = 0;
     progress.set_message("Hashing candidates...");
 
@@ -106,7 +108,7 @@ fn hash_candidates(
     (by_hash, processed)
 }
 
-fn print_duplicates(by_hash: &HashMap<String, Vec<PathBuf>>) {
+fn print_duplicates(by_hash: &HashMap<Sha256Digest, Vec<PathBuf>>) {
     let mut groups: Vec<Vec<PathBuf>> = by_hash
         .values()
         .filter(|paths| paths.len() > 1)
@@ -145,7 +147,7 @@ fn print_timing(start: Instant, scanned: u64, processed: u64) {
     }
 }
 
-fn compute_sha256(path: &Path) -> Result<String> {
+fn compute_sha256(path: &Path) -> Result<Sha256Digest> {
     let file =
         File::open(path).with_context(|| format!("Failed to open file {}", path.display()))?;
     let mut reader = BufReader::new(file);
@@ -163,7 +165,7 @@ fn compute_sha256(path: &Path) -> Result<String> {
         hasher.update(&buffer[..read]);
     }
 
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hasher.finalize().into())
 }
 
 #[cfg(test)]
