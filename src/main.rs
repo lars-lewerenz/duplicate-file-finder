@@ -4,7 +4,7 @@ use indicatif::ProgressBar;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    fs::File,
+    fs::{self, File},
     io::{BufReader, Read},
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -12,8 +12,6 @@ use std::{
 use walkdir::WalkDir;
 
 const READ_BUFFER_BYTES: usize = 1024 * 64;
-const HASH_UPDATE_EVERY: u64 = 2;
-const SCAN_UPDATE_EVERY: u64 = 1;
 
 #[derive(Parser)]
 #[command(
@@ -27,6 +25,7 @@ struct Args {
 
 fn main() -> Result<()> {
     let args = Args::parse();
+    fs::metadata(&args.path).with_context(|| format!("Cannot access {}", args.path.display()))?;
     let start = Instant::now();
     let progress = new_progress();
     let (by_size, scanned) = collect_by_size(&args.path, &progress);
@@ -75,9 +74,7 @@ fn collect_by_size(target: &Path, progress: &ProgressBar) -> (HashMap<u64, Vec<P
             }
         }
         scanned += 1;
-        if scanned % SCAN_UPDATE_EVERY == 0 {
-            progress.set_message(format!("Scanned {scanned} files"));
-        }
+        progress.set_message(format!("Scanned {scanned} files"));
     }
 
     (by_size, scanned)
@@ -100,12 +97,9 @@ fn hash_candidates(
                 Err(err) => {
                     eprintln!("Skipping file {}: {err}", path.display());
                 }
-
             }
             processed += 1;
-            if processed % HASH_UPDATE_EVERY == 0 {
-                progress.set_message(format!("Hashed {processed} files"));
-            }
+            progress.set_message(format!("Hashed {processed} files"));
         }
     }
 
@@ -152,8 +146,8 @@ fn print_timing(start: Instant, scanned: u64, processed: u64) {
 }
 
 fn compute_sha256(path: &Path) -> Result<String> {
-    let file = File::open(path)
-        .with_context(|| format!("Failed to open file {}", path.display()))?;
+    let file =
+        File::open(path).with_context(|| format!("Failed to open file {}", path.display()))?;
     let mut reader = BufReader::new(file);
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; READ_BUFFER_BYTES];
