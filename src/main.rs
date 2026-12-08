@@ -54,7 +54,11 @@ fn collect_by_size(target: &Path, progress: &ProgressBar) -> (HashMap<u64, Vec<P
         let entry = match entry {
             Ok(entry) => entry,
             Err(err) => {
-                eprintln!("Skipping entry due to error: {err}");
+                // walkdir 3 keeps the OS reason (e.g. "Permission denied") in io_error().
+                match err.io_error() {
+                    Some(io) => eprintln!("Skipping entry due to error: {err}: {io}"),
+                    None => eprintln!("Skipping entry due to error: {err}"),
+                }
                 continue;
             }
         };
